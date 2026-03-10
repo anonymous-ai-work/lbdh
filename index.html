@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>笛卡兒愛心曲線</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital@1&family=JetBrains+Mono:wght@300;400&family=Noto+Serif+TC:wght@400;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0d080f;
+    color: #f0d0e0;
+    font-family: 'JetBrains Mono', monospace;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 16px;
+  }
+
+  .bg {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse 60% 50% at 50% 50%, rgba(180,20,60,0.07) 0%, transparent 70%);
+    pointer-events: none;
+  }
+
+  .title {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: clamp(1.2rem, 5vw, 1.8rem);
+    color: #f0405a;
+    text-shadow: 0 0 30px rgba(240,60,90,0.5);
+    z-index: 1;
+  }
+
+  canvas {
+    border: 1px solid #2a1020;
+    background: #080508;
+    border-radius: 2px;
+    box-shadow: 0 0 60px rgba(200,30,60,0.1), inset 0 0 80px rgba(0,0,0,0.6);
+    z-index: 1;
+    /* fill available width on mobile */
+    width: min(460px, 92vw);
+    height: min(460px, 92vw);
+    touch-action: none;
+  }
+
+  .formula {
+    font-family: 'Playfair Display', serif;
+    font-style: italic;
+    font-size: clamp(0.85rem, 3.5vw, 1.1rem);
+    color: #c04060;
+    letter-spacing: 0.05em;
+    z-index: 1;
+  }
+
+  .slider-wrap {
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: min(460px, 92vw);
+  }
+
+  .slider-header {
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+    font-size: clamp(0.55rem, 2.5vw, 0.65rem);
+    color: #6a3040;
+    letter-spacing: 0.1em;
+  }
+
+  .angle-val { color: #f06070; font-size: clamp(0.65rem, 3vw, 0.75rem); }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 4px;
+    background: linear-gradient(90deg, #f0405a var(--pct, 0%), #2a1020 var(--pct, 0%));
+    outline: none;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 28px; height: 28px;
+    background: #f0405a;
+    border-radius: 50%;
+    cursor: grab;
+    box-shadow: 0 0 14px rgba(240,60,90,0.8);
+  }
+
+  input[type=range]::-webkit-slider-thumb:active {
+    cursor: grabbing;
+    transform: scale(1.2);
+    box-shadow: 0 0 24px rgba(240,60,90,1);
+  }
+
+  input[type=range]::-moz-range-thumb {
+    width: 28px; height: 28px;
+    background: #f0405a;
+    border-radius: 50%;
+    border: none;
+    cursor: grab;
+    box-shadow: 0 0 14px rgba(240,60,90,0.8);
+  }
+
+  .hint {
+    font-size: clamp(0.5rem, 2.2vw, 0.58rem);
+    color: #3a1828;
+    letter-spacing: 0.1em;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="bg"></div>
+<div class="title">Heart Curve ♥</div>
+<canvas id="cv"></canvas>
+<div class="formula">r = a(1 + cosθ)</div>
+<div class="slider-wrap">
+  <div class="slider-header">
+    <span>θ = 0</span>
+    <span class="angle-val" id="angleVal">θ = 0°</span>
+    <span>θ = 2π</span>
+  </div>
+  <input type="range" id="slider" min="0" max="1000" value="0" step="1">
+  <div class="hint">← 拖動滑桿，從頭描繪一整圈愛心 →</div>
+</div>
+
+<script>
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+
+// Responsive canvas resolution
+function resize() {
+  const size = Math.min(460, window.innerWidth * 0.92);
+  cv.width = size;
+  cv.height = size;
+  init();
+  draw(+slider.value / 1000);
+}
+
+let CX, CY, a, ALL_PTS;
+
+function init() {
+  const W = cv.width, H = cv.height;
+  CX = W / 2;
+  CY = H / 2;
+  a = W * 0.185; // scale with canvas size
+
+  ALL_PTS = [];
+  const ROT = -Math.PI / 2;
+  for (let i = 0; i <= 800; i++) {
+    const t = 2 * Math.PI * i / 800;
+    const r = a * (1 + Math.cos(t));
+    const angle = t + ROT;
+    ALL_PTS.push([CX + r * Math.cos(angle), CY - r * Math.sin(angle)]);
+  }
+}
+
+const slider = document.getElementById('slider');
+const angleVal = document.getElementById('angleVal');
+let msgStartTime = null;
+let rafId = null;
+
+function drawGrid() {
+  const W = cv.width, H = cv.height;
+  ctx.save();
+  ctx.setLineDash([1, 5]);
+  ctx.strokeStyle = '#140810';
+  ctx.lineWidth = 1;
+  const step = Math.round(a / 2);
+  for (let x = CX % step; x < W; x += step) { ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,H); ctx.stroke(); }
+  for (let y = CY % step; y < H; y += step) { ctx.beginPath(); ctx.moveTo(0,y); ctx.lineTo(W,y); ctx.stroke(); }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = '#1e0c18';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0,CY); ctx.lineTo(W,CY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(CX,0); ctx.lineTo(CX,H); ctx.stroke();
+  ctx.restore();
+}
+
+function drawMessage(alpha) {
+  const lines = ['摯宜昌先生', '對筱詠小姐的', '絕對真心！'];
+  const fontSize = Math.round(a * 0.25);
+  const lineH = fontSize * 1.55;
+  // Place text just above the heart (heart top is at CY - 2*a)
+  const blockH = lineH * lines.length;
+  const startY = CY - 2 * a + lineH * 0.2;
+  const t = Date.now() / 1000;
+
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  lines.forEach((line, i) => {
+    const pulse = 1 + 0.025 * Math.sin(t * 1.8 + i * 1.2);
+    ctx.save();
+    ctx.translate(CX, startY + i * lineH);
+    ctx.scale(pulse, pulse);
+    ctx.font = `bold ${fontSize}px "Noto Serif TC","PingFang TC","Microsoft JhengHei",serif`;
+    ctx.shadowColor = '#ff2050';
+    ctx.shadowBlur = 20;
+    ctx.fillStyle = `rgba(255,180,200,${alpha})`;
+    ctx.fillText(line, 0, 0);
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = `rgba(255,240,245,${alpha})`;
+    ctx.fillText(line, 0, 0);
+    ctx.restore();
+  });
+
+  ctx.restore();
+}
+
+function draw(progress) {
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  drawGrid();
+
+  const count = Math.max(2, Math.floor(ALL_PTS.length * progress));
+
+  // Ghost
+  ctx.save();
+  ctx.strokeStyle = 'rgba(150,20,40,0.12)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([4,6]);
+  ctx.beginPath();
+  ALL_PTS.forEach(([x,y],i) => i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y));
+  ctx.closePath();
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  if (progress <= 0) return;
+
+  // Curve
+  const grad = ctx.createLinearGradient(CX-a, CY-a, CX+a, CY+a);
+  grad.addColorStop(0,   '#ff1040');
+  grad.addColorStop(0.4, '#ff6090');
+  grad.addColorStop(0.7, '#ffb0c0');
+  grad.addColorStop(1,   '#ff1040');
+
+  ctx.save();
+  ctx.shadowColor = '#ff2050';
+  ctx.shadowBlur = 20;
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = Math.max(1.5, a * 0.028);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  for (let i = 0; i < count; i++) {
+    const [x,y] = ALL_PTS[i];
+    i === 0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y);
+  }
+  ctx.stroke();
+  ctx.restore();
+
+  if (progress >= 1) {
+    ctx.save();
+    const fillG = ctx.createRadialGradient(CX, CY-a*0.3, 0, CX, CY, a*1.4);
+    fillG.addColorStop(0, 'rgba(255,30,70,0.10)');
+    fillG.addColorStop(1, 'rgba(255,30,70,0)');
+    ctx.fillStyle = fillG;
+    ctx.beginPath();
+    ALL_PTS.forEach(([x,y],i) => i===0 ? ctx.moveTo(x,y) : ctx.lineTo(x,y));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    if (!msgStartTime) msgStartTime = Date.now();
+    const alpha = Math.min(1, (Date.now() - msgStartTime) / 700);
+    drawMessage(alpha);
+
+    rafId = requestAnimationFrame(() => draw(progress));
+    return;
+  } else {
+    msgStartTime = null;
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  // Moving dot
+  const [dx, dy] = ALL_PTS[count - 1];
+  ctx.save();
+  ctx.fillStyle = '#fff';
+  ctx.shadowColor = '#ff4060';
+  ctx.shadowBlur = 16;
+  ctx.beginPath();
+  ctx.arc(dx, dy, Math.max(3, a * 0.045), 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+
+  // Origin dot
+  ctx.save();
+  ctx.fillStyle = '#f0405a';
+  ctx.shadowColor = '#f0405a';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(CX, CY, 3, 0, Math.PI*2);
+  ctx.fill();
+  ctx.restore();
+}
+
+slider.addEventListener('input', () => {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  const v = +slider.value;
+  slider.style.setProperty('--pct', (v/10).toFixed(1)+'%');
+  angleVal.textContent = `θ = ${Math.round(v/1000*360)}°`;
+  if (v < 1000) msgStartTime = null;
+  draw(v / 1000);
+});
+
+window.addEventListener('resize', resize);
+resize();
+</script>
+</body>
+</html>
