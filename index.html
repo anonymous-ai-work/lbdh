@@ -71,7 +71,7 @@
     flex-direction: column;
     align-items: center;
     gap: 10px;
-    width: min(460px, 92vw);
+    width: min(320px, 72vw);
   }
 
   .slider-header {
@@ -315,17 +315,36 @@ function draw(progress) {
   ctx.restore();
 }
 
-slider.addEventListener('input', () => {
-  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-  const v = +slider.value;
+let userInteracting = false;
+let autoPos = 0; // float, 0–1000
+
+function applySlider(v) {
+  autoPos = v;
+  slider.value = Math.round(v);
   slider.style.setProperty('--pct', (v/10).toFixed(1)+'%');
   angleVal.textContent = `θ = ${Math.round(v/1000*360)}°`;
   if (v < 1000) msgStartTime = null;
   draw(v / 1000);
+}
+
+function autoAdvance() {
+  if (!userInteracting && autoPos < 1000) {
+    applySlider(Math.min(1000, autoPos + 1.6));
+  }
+  requestAnimationFrame(autoAdvance);
+}
+
+slider.addEventListener('input', () => {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  applySlider(+slider.value);
 });
+
+slider.addEventListener('pointerdown', () => { userInteracting = true; });
+window.addEventListener('pointerup', () => { userInteracting = false; });
 
 window.addEventListener('resize', resize);
 resize();
+autoAdvance();
 </script>
 </body>
 </html>
