@@ -152,6 +152,8 @@ function resize() {
   cv.width = size;
   cv.height = size;
   init();
+  maxProgress = 0;
+  msgStartTime = null;
   draw(+slider.value / 1000);
 }
 
@@ -176,7 +178,6 @@ function init() {
 const slider = document.getElementById('slider');
 const angleVal = document.getElementById('angleVal');
 let msgStartTime = null;
-let rafId = null;
 
 function drawGrid() {
   const W = cv.width, H = cv.height;
@@ -228,11 +229,15 @@ function drawMessage(alpha) {
 }
 
 function draw(progress) {
+  if (progress > maxProgress) maxProgress = progress;
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
   drawGrid();
 
-  const count = Math.max(2, Math.floor(ALL_PTS.length * progress));
+  // Draw curve up to the highest progress ever reached
+  const count = Math.max(2, Math.floor(ALL_PTS.length * maxProgress));
+  // Current slider position for the moving dot
+  const curCount = Math.max(2, Math.floor(ALL_PTS.length * progress));
 
   // Ghost
   ctx.save();
@@ -246,7 +251,7 @@ function draw(progress) {
   ctx.setLineDash([]);
   ctx.restore();
 
-  if (progress <= 0) return;
+  if (maxProgress <= 0) return;
 
   // Curve
   const grad = ctx.createLinearGradient(CX-a, CY-a, CX+a, CY+a);
@@ -270,7 +275,7 @@ function draw(progress) {
   ctx.stroke();
   ctx.restore();
 
-  if (progress >= 1) {
+  if (maxProgress >= 1) {
     ctx.save();
     const fillG = ctx.createRadialGradient(CX, CY-a*0.3, 0, CX, CY, a*1.4);
     fillG.addColorStop(0, 'rgba(255,30,70,0.10)');
@@ -286,21 +291,22 @@ function draw(progress) {
     const alpha = Math.min(1, (Date.now() - msgStartTime) / 700);
     drawMessage(alpha);
 
-    rafId = requestAnimationFrame(() => draw(progress));
-    return;
-  } else {
-    msgStartTime = null;
-    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   }
 
-  // Moving dot
-  const [dx, dy] = ALL_PTS[count - 1];
+  // Sparkler dot at current slider position (always drawn)
+  const [dx, dy] = ALL_PTS[curCount - 1];
+  spawnSparks(dx, dy);
+  updateAndDrawSparks();
+  // Core bright dot
   ctx.save();
-  ctx.fillStyle = '#fff';
-  ctx.shadowColor = '#ff4060';
-  ctx.shadowBlur = 16;
   ctx.beginPath();
-  ctx.arc(dx, dy, Math.max(3, a * 0.045), 0, Math.PI*2);
+  ctx.arc(dx, dy, Math.max(3, a * 0.04), 0, Math.PI * 2);
+  ctx.fillStyle = '#fffbe8';
+  ctx.shadowColor = '#fff8c0';
+  ctx.shadowBlur = 22;
+  ctx.fill();
+  ctx.shadowBlur = 8;
+  ctx.fillStyle = '#fff';
   ctx.fill();
   ctx.restore();
 
@@ -315,27 +321,68 @@ function draw(progress) {
   ctx.restore();
 }
 
+// Sparkler particles
+const sparks = [];
+function spawnSparks(x, y) {
+  const count = 6;
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 0.8 + Math.random() * 2.2;
+    sparks.push({
+      x, y,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      life: 1.0,
+      decay: 0.04 + Math.random() * 0.05,
+      r: 1.5 + Math.random() * 2,
+    });
+  }
+}
+function updateAndDrawSparks() {
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.x += s.vx;
+    s.y += s.vy;
+    s.vy += 0.06; // gravity
+    s.life -= s.decay;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    ctx.save();
+    ctx.globalAlpha = s.life;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * s.life, 0, Math.PI * 2);
+    // colour shifts white → gold → red as it fades
+    const hue = 20 + (1 - s.life) * 10;
+    ctx.fillStyle = `hsl(${hue},100%,${70 + s.life * 25}%)`;
+    ctx.shadowColor = '#ff6030';
+    ctx.shadowBlur = 6;
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
 let userInteracting = false;
 let autoPos = 0; // float, 0–1000
+let maxProgress = 0; // highest progress ever reached (never goes back)
 
 function applySlider(v) {
   autoPos = v;
   slider.value = Math.round(v);
   slider.style.setProperty('--pct', (v/10).toFixed(1)+'%');
   angleVal.textContent = `θ = ${Math.round(v/1000*360)}°`;
-  if (v < 1000) msgStartTime = null;
   draw(v / 1000);
 }
 
 function autoAdvance() {
-  if (!userInteracting && autoPos < 1000) {
-    applySlider(Math.min(1000, autoPos + 1.6));
+  if (!userInteracting) {
+    if (autoPos >= 1000) {
+      autoPos = 0; // loop back, but maxProgress stays — lines/text persist
+    }
+    applySlider(Math.min(1000, autoPos + 6.4));
   }
   requestAnimationFrame(autoAdvance);
 }
 
 slider.addEventListener('input', () => {
-  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
   applySlider(+slider.value);
 });
 
