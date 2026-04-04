@@ -377,7 +377,7 @@ function autoAdvance() {
     if (autoPos >= 1000) {
       autoPos = 0; // loop back, but maxProgress stays — lines/text persist
     }
-    applySlider(Math.min(1000, autoPos + 6.4));
+    applySlider(Math.min(1000, autoPos + 4.0));
   }
   requestAnimationFrame(autoAdvance);
 }
